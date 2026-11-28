@@ -98,50 +98,43 @@ ENVEOF
         }
 
         stage('Deploy to Kubernetes') {
-            steps {
-                withCredentials([
-                    file(
-                        credentialsId: 'taskflow-kubeconfig',
-                        variable: 'KUBECONFIG_FILE'
-                    )
-                ]) {
-                    sh '''
-                        set -eu
-                        export KUBECONFIG="$KUBECONFIG_FILE"
+    steps {
+        withCredentials([
+            file(
+                credentialsId: 'taskflow-kubeconfig',
+                variable: 'KUBECONFIG_FILE'
+            )
+        ]) {
+            sh '''
+                set -eu
+                export KUBECONFIG="$KUBECONFIG_FILE"
 
-                        # Allow Kubernetes to pull updated images from the Registry
-                        kubectl patch deployment taskflow-backend \
-                          -n taskflow \
-                          --type=json \
-                          -p='[{"op":"replace","path":"/spec/template/spec/containers/0/imagePullPolicy","value":"IfNotPresent"}]'
+                kubectl set image deployment/taskflow-backend \
+                  */${REGISTRY_K8S}/taskflow-backend:${BUILD_NUMBER} \
+                  -n taskflow
 
-                        kubectl patch deployment taskflow-frontend \
-                          -n taskflow \
-                          --type=json \
-                          -p='[{"op":"replace","path":"/spec/template/spec/containers/0/imagePullPolicy","value":"IfNotPresent"}]'
+                kubectl set image deployment/taskflow-frontend \
+                  */${REGISTRY_K8S}/taskflow-frontend:${BUILD_NUMBER} \
+                  -n taskflow
 
-                        # Update application images
-                        kubectl set image deployment/taskflow-backend \
-                          *=${REGISTRY_K8S}/taskflow-backend:${BUILD_NUMBER} \
-                          -n taskflow
+                kubectl rollout status deployment/taskflow-backend \
+                  -n taskflow --timeout=180s || {
+                    kubectl rollout undo deployment/taskflow-backend -n taskflow
+                    exit 1
+                  }
 
-                        kubectl set image deployment/taskflow-frontend \
-                          *=${REGISTRY_K8S}/taskflow-frontend:${BUILD_NUMBER} \
-                          -n taskflow
+                kubectl rollout status deployment/taskflow-frontend \
+                  -n taskflow --timeout=180s || {
+                    kubectl rollout undo deployment/taskflow-frontend -n taskflow
+                    exit 1
+                  }
 
-                        # Wait for successful rollout
-                        kubectl rollout status deployment/taskflow-backend \
-                          -n taskflow --timeout=180s
-
-                        kubectl rollout status deployment/taskflow-frontend \
-                          -n taskflow --timeout=180s
-
-                        kubectl get deployments -n taskflow
-                        kubectl get pods -n taskflow
-                    '''
-                }
-            }
+                kubectl get deployments -n taskflow
+                kubectl get pods -n taskflow
+            '''
         }
+    }
+}
     }
 
     post {
