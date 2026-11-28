@@ -1,4 +1,4 @@
-cat > Jenkinsfile <<'EOF'
+
 pipeline {
     agent any
 
@@ -13,13 +13,14 @@ pipeline {
         DOCKER_CONFIG = '/var/jenkins_home/.docker'
 
         REGISTRY_PUSH = 'host.docker.internal:5000'
-        REGISTRY_K8S = 'registry.kube-system.svc.cluster.local:80'
+        REGISTRY_K8S = '10.98.250.169:80'
 
         BACKEND_IMAGE = 'taskflow-cloud-native-platform-backend'
         FRONTEND_IMAGE = 'taskflow-cloud-native-platform-frontend'
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 checkout scm
@@ -29,10 +30,10 @@ pipeline {
         stage('Check Tools') {
             steps {
                 sh '''
+                    set -eu
                     git --version
                     docker --version
                     docker compose version
-                    docker buildx version
                     kubectl version --client
                     trivy --version
                 '''
@@ -66,16 +67,16 @@ ENVEOF
                     set -eu
 
                     trivy image \
-                      --severity HIGH,CRITICAL \
-                      --ignore-unfixed \
-                      --exit-code 1 \
-                      ${BACKEND_IMAGE}:latest
+                        --severity HIGH,CRITICAL \
+                        --ignore-unfixed \
+                        --exit-code 1 \
+                        ${BACKEND_IMAGE}:latest
 
                     trivy image \
-                      --severity HIGH,CRITICAL \
-                      --ignore-unfixed \
-                      --exit-code 1 \
-                      ${FRONTEND_IMAGE}:latest
+                        --severity HIGH,CRITICAL \
+                        --ignore-unfixed \
+                        --exit-code 1 \
+                        ${FRONTEND_IMAGE}:latest
                 '''
             }
         }
@@ -86,60 +87,88 @@ ENVEOF
                     set -eu
 
                     docker tag ${BACKEND_IMAGE}:latest \
-                      ${REGISTRY_PUSH}/taskflow-backend:${BUILD_NUMBER}
+                        ${REGISTRY_PUSH}/taskflow-backend:${BUILD_NUMBER}
 
                     docker tag ${FRONTEND_IMAGE}:latest \
-                      ${REGISTRY_PUSH}/taskflow-frontend:${BUILD_NUMBER}
+                        ${REGISTRY_PUSH}/taskflow-frontend:${BUILD_NUMBER}
 
-                    docker push ${REGISTRY_PUSH}/taskflow-backend:${BUILD_NUMBER}
-                    docker push ${REGISTRY_PUSH}/taskflow-frontend:${BUILD_NUMBER}
+                    docker push \
+                        ${REGISTRY_PUSH}/taskflow-backend:${BUILD_NUMBER}
+
+                    docker push \
+                        ${REGISTRY_PUSH}/taskflow-frontend:${BUILD_NUMBER}
                 '''
             }
         }
 
         stage('Deploy to Kubernetes') {
-    steps {
-        withCredentials([
-            file(
-                credentialsId: 'taskflow-kubeconfig',
-                variable: 'KUBECONFIG_FILE'
-            )
-        ]) {
-            sh '''
-                set -eu
-                export KUBECONFIG="$KUBECONFIG_FILE"
+            steps {
+                withCredentials([
+                    file(
+                        credentialsId: 'taskflow-kubeconfig',
+                        variable: 'KUBECONFIG_FILE'
+                    )
+                ]) {
+                    sh '''
+                        set -eu
 
-                kubectl set image deployment/taskflow-backend \
-                  */${REGISTRY_K8S}/taskflow-backend:${BUILD_NUMBER} \
-                  -n taskflow
+                        export KUBECONFIG="$KUBECONFIG_FILE"
 
-                kubectl set image deployment/taskflow-frontend \
-                  */${REGISTRY_K8S}/taskflow-frontend:${BUILD_NUMBER} \
-                  -n taskflow
+                        echo "Deploying TaskFlow Backend..."
 
-                kubectl rollout status deployment/taskflow-backend \
-                  -n taskflow --timeout=180s || {
-                    kubectl rollout undo deployment/taskflow-backend -n taskflow
-                    exit 1
-                  }
+                        kubectl set image deployment/taskflow-backend \
+                            "*=${REGISTRY_K8S}/taskflow-backend:${BUILD_NUMBER}" \
+                            -n taskflow
 
-                kubectl rollout status deployment/taskflow-frontend \
-                  -n taskflow --timeout=180s || {
-                    kubectl rollout undo deployment/taskflow-frontend -n taskflow
-                    exit 1
-                  }
+                        echo "Deploying TaskFlow Frontend..."
 
-                kubectl get deployments -n taskflow
-                kubectl get pods -n taskflow
-            '''
+                        kubectl set image deployment/taskflow-frontend \
+                            "*=${REGISTRY_K8S}/taskflow-frontend:${BUILD_NUMBER}" \
+                            -n taskflow
+
+                        echo "Waiting for deployments..."
+
+                        if ! kubectl rollout status deployment/taskflow-backend \
+                            -n taskflow --timeout=180s; then
+
+                            echo "Backend deployment failed. Rolling back..."
+
+                            kubectl rollout undo deployment/taskflow-backend \
+                                -n taskflow
+
+                            kubectl rollout undo deployment/taskflow-frontend \
+                                -n taskflow
+
+                            exit 1
+                        fi
+
+                        if ! kubectl rollout status deployment/taskflow-frontend \
+                            -n taskflow --timeout=180s; then
+
+                            echo "Frontend deployment failed. Rolling back..."
+
+                            kubectl rollout undo deployment/taskflow-backend \
+                                -n taskflow
+
+                            kubectl rollout undo deployment/taskflow-frontend \
+                                -n taskflow
+
+                            exit 1
+                        fi
+
+                        echo "Deployment completed successfully!"
+
+                        kubectl get deployments -n taskflow
+                        kubectl get pods -n taskflow
+                    '''
+                }
+            }
         }
-    }
-}
     }
 
     post {
         success {
-            echo 'TaskFlow CI/CD completed successfully! Kubernetes deployment updated.'
+            echo 'TaskFlow CI/CD completed successfully!'
         }
 
         failure {
@@ -151,4 +180,3 @@ ENVEOF
         }
     }
 }
-EOF
