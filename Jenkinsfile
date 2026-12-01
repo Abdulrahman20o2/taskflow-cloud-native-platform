@@ -25,7 +25,6 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
-
                 echo 'Source code checked out successfully.'
             }
         }
@@ -51,22 +50,38 @@ pipeline {
                 sh '''
                     set -e
 
+                    echo "Creating temporary environment file..."
+
+                    cat > .env <<'EOF'
+POSTGRES_DB=taskflow
+POSTGRES_USER=taskflow
+POSTGRES_PASSWORD=taskflow_local_password
+EOF
+
                     echo "Validating Docker Compose configuration..."
 
                     docker --config "$DOCKER_CONFIG" compose config --quiet
 
-                    echo "Building TaskFlow images..."
+                    echo "Building Backend and Frontend images..."
 
                     docker --config "$DOCKER_CONFIG" compose build backend frontend
 
-                    echo "Build completed."
+                    echo "Build completed successfully."
                 '''
+            }
+
+            post {
+                always {
+                    sh 'rm -f .env'
+                }
             }
         }
 
         stage('Security Scan') {
             steps {
                 sh '''
+                    set -e
+
                     echo "Scanning Backend image..."
 
                     trivy image \
@@ -80,6 +95,8 @@ pipeline {
                         --severity HIGH,CRITICAL \
                         --exit-code 0 \
                         "$FRONTEND_IMAGE:latest"
+
+                    echo "Security scans completed."
                 '''
             }
         }
@@ -91,12 +108,14 @@ pipeline {
 
                     echo "Tagging Backend image..."
 
-                    docker tag "$BACKEND_IMAGE:latest" \
+                    docker tag \
+                        "$BACKEND_IMAGE:latest" \
                         "$REGISTRY_PUSH/taskflow-backend:$BUILD_NUMBER"
 
                     echo "Tagging Frontend image..."
 
-                    docker tag "$FRONTEND_IMAGE:latest" \
+                    docker tag \
+                        "$FRONTEND_IMAGE:latest" \
                         "$REGISTRY_PUSH/taskflow-frontend:$BUILD_NUMBER"
 
                     echo "Pushing Backend image..."
@@ -159,9 +178,12 @@ pipeline {
                             -n "$K8S_NAMESPACE" \
                             --timeout=180s
 
-                        echo "Deployment completed successfully."
+                        echo "Checking deployed resources..."
 
                         kubectl get pods -n "$K8S_NAMESPACE"
+                        kubectl get services -n "$K8S_NAMESPACE"
+
+                        echo "Deployment completed successfully."
                     '''
                 }
             }
