@@ -1,5 +1,5 @@
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { X, ListTodo } from "lucide-react";
 
 import type {
@@ -32,6 +32,7 @@ export default function TaskModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const formId = useId();
   const isEditing = task !== null;
 
   useEffect(() => {
@@ -105,11 +106,15 @@ export default function TaskModal({
         <form onSubmit={handleSubmit} className="space-y-5">
 
           <div>
-            <label className="mb-2 block text-sm text-gray-300">
+            <label
+              htmlFor={`${formId}-title`}
+              className="mb-2 block text-sm text-gray-300"
+            >
               Task Title
             </label>
 
             <input
+              id={`${formId}-title`}
               type="text"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
@@ -122,11 +127,15 @@ export default function TaskModal({
           </div>
 
           <div>
-            <label className="mb-2 block text-sm text-gray-300">
+            <label
+              htmlFor={`${formId}-description`}
+              className="mb-2 block text-sm text-gray-300"
+            >
               Description
             </label>
 
             <textarea
+              id={`${formId}-description`}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               placeholder="Describe this task..."
@@ -139,11 +148,15 @@ export default function TaskModal({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 
             <div>
-              <label className="mb-2 block text-sm text-gray-300">
+              <label
+                htmlFor={`${formId}-status`}
+                className="mb-2 block text-sm text-gray-300"
+              >
                 Status
               </label>
 
               <select
+                id={`${formId}-status`}
                 value={status}
                 onChange={(event) =>
                   setStatus(event.target.value as TaskStatus)
@@ -157,11 +170,15 @@ export default function TaskModal({
             </div>
 
             <div>
-              <label className="mb-2 block text-sm text-gray-300">
+              <label
+                htmlFor={`${formId}-priority`}
+                className="mb-2 block text-sm text-gray-300"
+              >
                 Priority
               </label>
 
               <select
+                id={`${formId}-priority`}
                 value={priority}
                 onChange={(event) =>
                   setPriority(event.target.value as TaskPriority)

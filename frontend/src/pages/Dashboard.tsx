@@ -56,7 +56,13 @@ export default function Dashboard() {
       }
     }
 
-    loadDashboard();
+    Promise.resolve()
+      .then(loadDashboard)
+      .catch((err: unknown) => {
+        console.error("Unexpected dashboard loading error:", err);
+        setError("Unable to load dashboard data. Please try again.");
+        setLoading(false);
+      });
   }, []);
 
   if (loading) {

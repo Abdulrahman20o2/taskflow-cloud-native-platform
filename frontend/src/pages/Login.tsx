@@ -70,7 +70,10 @@ const successMessage = location.state?.message as string | undefined;
           <form onSubmit={handleSubmit} className="mt-8 space-y-5">
 
             <div>
-              <label className="mb-2 block text-sm text-gray-300">
+              <label
+                htmlFor="login-email"
+                className="mb-2 block text-sm text-gray-300"
+              >
                 Email Address
               </label>
 
@@ -78,6 +81,7 @@ const successMessage = location.state?.message as string | undefined;
                 <Mail size={18} className="text-gray-500" />
 
                 <input
+                  id="login-email"
                   type="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
@@ -89,7 +93,10 @@ const successMessage = location.state?.message as string | undefined;
             </div>
 
             <div>
-              <label className="mb-2 block text-sm text-gray-300">
+              <label
+                htmlFor="login-password"
+                className="mb-2 block text-sm text-gray-300"
+              >
                 Password
               </label>
 
@@ -97,6 +104,7 @@ const successMessage = location.state?.message as string | undefined;
                 <Lock size={18} className="text-gray-500" />
 
                 <input
+                  id="login-password"
                   type="password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}

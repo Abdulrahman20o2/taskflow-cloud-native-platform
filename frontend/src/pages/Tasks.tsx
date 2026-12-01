@@ -113,12 +113,24 @@ export default function Tasks() {
   }, []);
 
   useEffect(() => {
-    loadProjects();
+    Promise.resolve()
+      .then(loadProjects)
+      .catch((err: unknown) => {
+        console.error("Unexpected project loading error:", err);
+        setError("Unable to load projects.");
+        setLoadingProjects(false);
+      });
   }, [loadProjects]);
 
   useEffect(() => {
     if (selectedProjectId) {
-      loadTasks(Number(selectedProjectId));
+      Promise.resolve()
+        .then(() => loadTasks(Number(selectedProjectId)))
+        .catch((err: unknown) => {
+          console.error("Unexpected task loading error:", err);
+          setError("Unable to load tasks for this project.");
+          setLoadingTasks(false);
+        });
     } else {
       setTasks([]);
     }
@@ -227,9 +239,12 @@ export default function Tasks() {
       {/* Project Selector */}
       <div className="flex flex-col gap-3 rounded-xl border border-gray-800 bg-[#111827] p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-white">
+          <label
+            htmlFor="tasks-project-select"
+            className="text-sm font-medium text-white"
+          >
             Select Project
-          </p>
+          </label>
 
           <p className="mt-1 text-xs text-gray-400">
             Choose a project to view its tasks.
@@ -237,6 +252,7 @@ export default function Tasks() {
         </div>
 
         <select
+          id="tasks-project-select"
           value={selectedProjectId}
           onChange={(event) => setSelectedProjectId(event.target.value)}
           disabled={projects.length === 0}
@@ -261,11 +277,14 @@ export default function Tasks() {
 
           <button
             onClick={() => {
-              if (selectedProjectId) {
-                loadTasks(Number(selectedProjectId));
-              } else {
-                loadProjects();
-              }
+              const retry = selectedProjectId
+                ? loadTasks(Number(selectedProjectId))
+                : loadProjects();
+
+              retry.catch((err: unknown) => {
+                console.error("Unexpected task retry error:", err);
+                setError("Unable to retry loading. Please try again.");
+              });
             }}
             className="flex shrink-0 items-center gap-2"
           >
@@ -395,11 +414,15 @@ export default function Tasks() {
 
                           {/* Quick Status Change */}
                           <div className="mt-4 border-t border-gray-800 pt-3">
-                            <label className="mb-2 block text-xs text-gray-500">
+                            <label
+                              htmlFor={`task-status-${task.id}`}
+                              className="mb-2 block text-xs text-gray-500"
+                            >
                               Change Status
                             </label>
 
                             <select
+                              id={`task-status-${task.id}`}
                               value={task.status}
                               onChange={async (event) => {
                                 const newStatus =

@@ -37,7 +37,13 @@ export default function Projects() {
   }, []);
 
   useEffect(() => {
-    loadProjects();
+    Promise.resolve()
+      .then(loadProjects)
+      .catch((err: unknown) => {
+        console.error("Unexpected project loading error:", err);
+        setError("Unable to load projects. Please try again.");
+        setLoading(false);
+      });
   }, [loadProjects]);
 
   function openCreateModal() {

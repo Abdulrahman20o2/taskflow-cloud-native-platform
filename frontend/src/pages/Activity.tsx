@@ -76,7 +76,13 @@ export default function Activity() {
   }
 
   useEffect(() => {
-    loadActivities();
+    Promise.resolve()
+      .then(loadActivities)
+      .catch((err: unknown) => {
+        console.error("Unexpected activity loading error:", err);
+        setError("Unable to load activities. Please try again.");
+        setLoading(false);
+      });
   }, []);
 
   return (

@@ -1,5 +1,5 @@
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { X, FolderKanban } from "lucide-react";
 import type { Project } from "../types";
 
@@ -19,6 +19,7 @@ export default function ProjectModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const formId = useId();
   const isEditing = project !== null;
 
   useEffect(() => {
@@ -87,11 +88,15 @@ export default function ProjectModal({
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label className="mb-2 block text-sm text-gray-300">
+            <label
+              htmlFor={`${formId}-name`}
+              className="mb-2 block text-sm text-gray-300"
+            >
               Project Name
             </label>
 
             <input
+              id={`${formId}-name`}
               type="text"
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -103,11 +108,15 @@ export default function ProjectModal({
           </div>
 
           <div>
-            <label className="mb-2 block text-sm text-gray-300">
+            <label
+              htmlFor={`${formId}-description`}
+              className="mb-2 block text-sm text-gray-300"
+            >
               Description
             </label>
 
             <textarea
+              id={`${formId}-description`}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               placeholder="Describe your project..."

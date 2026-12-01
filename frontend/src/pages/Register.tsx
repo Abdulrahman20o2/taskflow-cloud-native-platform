@@ -77,7 +77,10 @@ export default function Register() {
           <form onSubmit={handleSubmit} className="mt-8 space-y-5">
 
             <div>
-              <label className="mb-2 block text-sm text-gray-300">
+              <label
+                htmlFor="register-full-name"
+                className="mb-2 block text-sm text-gray-300"
+              >
                 Full Name
               </label>
 
@@ -85,6 +88,7 @@ export default function Register() {
                 <User size={18} className="text-gray-500" />
 
                 <input
+                  id="register-full-name"
                   type="text"
                   value={fullName}
                   onChange={(event) => setFullName(event.target.value)}
@@ -98,7 +102,10 @@ export default function Register() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm text-gray-300">
+              <label
+                htmlFor="register-email"
+                className="mb-2 block text-sm text-gray-300"
+              >
                 Email Address
               </label>
 
@@ -106,6 +113,7 @@ export default function Register() {
                 <Mail size={18} className="text-gray-500" />
 
                 <input
+                  id="register-email"
                   type="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
@@ -117,7 +125,10 @@ export default function Register() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm text-gray-300">
+              <label
+                htmlFor="register-password"
+                className="mb-2 block text-sm text-gray-300"
+              >
                 Password
               </label>
 
@@ -125,6 +136,7 @@ export default function Register() {
                 <Lock size={18} className="text-gray-500" />
 
                 <input
+                  id="register-password"
                   type="password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
