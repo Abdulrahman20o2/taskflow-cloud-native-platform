@@ -2,16 +2,22 @@
 pipeline {
     agent any
 
-    options {
-        disableConcurrentBuilds()
-        skipDefaultCheckout(true)
-        timestamps()
-    }
-
     environment {
         DOCKER_CONFIG = '/var/jenkins_home/.docker'
+
         REGISTRY_PUSH = 'host.docker.internal:5000'
-        REGISTRY_K8S = '10.98.250.169:80'
+        REGISTRY_K8S  = '10.98.250.169:80'
+
+        BACKEND_IMAGE  = 'taskflow-ci-backend'
+        FRONTEND_IMAGE = 'taskflow-ci-frontend'
+
+        K8S_NAMESPACE = 'taskflow'
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
     }
 
     stages {
@@ -19,27 +25,41 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
+
+                echo 'Source code checked out successfully.'
             }
         }
 
         stage('Check Tools') {
             steps {
                 sh '''
-                    set -eu
+                    set -e
+
+                    echo "Checking installed tools..."
+
                     git --version
                     docker --version
-                    docker --config "$DOCKER_CONFIG" compose version
+                    docker compose version
                     kubectl version --client
                     trivy --version
                 '''
             }
         }
 
-        stage('Build Images') {
+        stage('Validate and Build') {
             steps {
                 sh '''
-                    set -eu
+                    set -e
+
+                    echo "Validating Docker Compose configuration..."
+
+                    docker --config "$DOCKER_CONFIG" compose config --quiet
+
+                    echo "Building TaskFlow images..."
+
                     docker --config "$DOCKER_CONFIG" compose build backend frontend
+
+                    echo "Build completed."
                 '''
             }
         }
@@ -47,38 +67,49 @@ pipeline {
         stage('Security Scan') {
             steps {
                 sh '''
-                    echo "Scanning Backend Image..."
+                    echo "Scanning Backend image..."
 
                     trivy image \
                         --severity HIGH,CRITICAL \
-                        --ignore-unfixed \
-                        ${BACKEND_IMAGE:-taskflow-cloud-native-platform-backend}:latest || true
+                        --exit-code 0 \
+                        "$BACKEND_IMAGE:latest"
 
-                    echo "Scanning Frontend Image..."
+                    echo "Scanning Frontend image..."
 
                     trivy image \
                         --severity HIGH,CRITICAL \
-                        --ignore-unfixed \
-                        ${FRONTEND_IMAGE:-taskflow-cloud-native-platform-frontend}:latest || true
-
-                    echo "Security Scan completed. Continuing pipeline..."
+                        --exit-code 0 \
+                        "$FRONTEND_IMAGE:latest"
                 '''
             }
         }
 
-        stage('Push Images to Local Registry') {
+        stage('Push Images') {
             steps {
                 sh '''
-                    set -eu
+                    set -e
 
-                    docker tag taskflow-cloud-native-platform-backend:latest \
-                        ${REGISTRY_PUSH}/taskflow-backend:${BUILD_NUMBER}
+                    echo "Tagging Backend image..."
 
-                    docker tag taskflow-cloud-native-platform-frontend:latest \
-                        ${REGISTRY_PUSH}/taskflow-frontend:${BUILD_NUMBER}
+                    docker tag "$BACKEND_IMAGE:latest" \
+                        "$REGISTRY_PUSH/taskflow-backend:$BUILD_NUMBER"
 
-                    docker push ${REGISTRY_PUSH}/taskflow-backend:${BUILD_NUMBER}
-                    docker push ${REGISTRY_PUSH}/taskflow-frontend:${BUILD_NUMBER}
+                    echo "Tagging Frontend image..."
+
+                    docker tag "$FRONTEND_IMAGE:latest" \
+                        "$REGISTRY_PUSH/taskflow-frontend:$BUILD_NUMBER"
+
+                    echo "Pushing Backend image..."
+
+                    docker push \
+                        "$REGISTRY_PUSH/taskflow-backend:$BUILD_NUMBER"
+
+                    echo "Pushing Frontend image..."
+
+                    docker push \
+                        "$REGISTRY_PUSH/taskflow-frontend:$BUILD_NUMBER"
+
+                    echo "Images pushed successfully."
                 '''
             }
         }
@@ -92,33 +123,45 @@ pipeline {
                     )
                 ]) {
                     sh '''
-                        set -eu
+                        set -e
+
                         export KUBECONFIG="$KUBECONFIG_FILE"
 
-                        echo "Deploying Backend..."
+                        echo "Checking Kubernetes connection..."
 
-                        kubectl set image deployment/taskflow-backend \
-                            "*=${REGISTRY_K8S}/taskflow-backend:${BUILD_NUMBER}" \
-                            -n taskflow
+                        kubectl cluster-info
 
-                        echo "Deploying Frontend..."
+                        echo "Updating Backend deployment..."
 
-                        kubectl set image deployment/taskflow-frontend \
-                            "*=${REGISTRY_K8S}/taskflow-frontend:${BUILD_NUMBER}" \
-                            -n taskflow
+                        kubectl set image \
+                            deployment/taskflow-backend \
+                            "*=$REGISTRY_K8S/taskflow-backend:$BUILD_NUMBER" \
+                            -n "$K8S_NAMESPACE"
 
-                        echo "Waiting for deployments..."
+                        echo "Updating Frontend deployment..."
 
-                        kubectl rollout status deployment/taskflow-backend \
-                            -n taskflow --timeout=180s
+                        kubectl set image \
+                            deployment/taskflow-frontend \
+                            "*=$REGISTRY_K8S/taskflow-frontend:$BUILD_NUMBER" \
+                            -n "$K8S_NAMESPACE"
 
-                        kubectl rollout status deployment/taskflow-frontend \
-                            -n taskflow --timeout=180s
+                        echo "Waiting for Backend rollout..."
 
-                        echo "Deployment completed successfully!"
+                        kubectl rollout status \
+                            deployment/taskflow-backend \
+                            -n "$K8S_NAMESPACE" \
+                            --timeout=180s
 
-                        kubectl get deployments -n taskflow
-                        kubectl get pods -n taskflow
+                        echo "Waiting for Frontend rollout..."
+
+                        kubectl rollout status \
+                            deployment/taskflow-frontend \
+                            -n "$K8S_NAMESPACE" \
+                            --timeout=180s
+
+                        echo "Deployment completed successfully."
+
+                        kubectl get pods -n "$K8S_NAMESPACE"
                     '''
                 }
             }
@@ -127,11 +170,16 @@ pipeline {
 
     post {
         success {
-            echo 'TaskFlow CI/CD completed successfully!'
+            echo 'TaskFlow CI/CD Pipeline completed successfully!'
         }
 
         failure {
-            echo 'TaskFlow pipeline failed. Check Console Output.'
+            echo 'TaskFlow CI/CD Pipeline failed. Check the failed stage logs.'
+        }
+
+        always {
+            echo "Build Number: ${BUILD_NUMBER}"
+            echo "Build Result: ${currentBuild.currentResult}"
         }
     }
 }
